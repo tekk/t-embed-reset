@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05070b">
+  <meta name="description" content="WebSerial reset & ROM bootloader controller for LilyGO T-Embed and T-Embed CC1101 (ESP32-S3) — enter download mode or hard-reset without opening the case.">
+  <title>T-EMBED // NETRUNNER RESET CONSOLE</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="crt-enabled">
+  <div class="crt-overlay" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Browser Compatibility Banner -->
+    <div id="compat-banner" class="compat-banner" role="alert" hidden>
+      <span class="badge-icon" aria-hidden="true">[!]</span>
+      <div class="compat-copy">
+        <strong>WEBSERIAL API UNAVAILABLE:</strong>
+        <span>This browser does not expose <code>navigator.serial</code>. Use a Chromium-based browser (Chrome, Edge, Brave, Opera, or Arc) over HTTPS or <code>localhost</code> for live hardware control, or enable <strong>DEMO SIM</strong> mode to inspect sequences and waveforms.</span>
+      </div>
+    </div>
+
+    <!-- Top Tactical Header Bar -->
+    <header class="hud-header">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <rect x="2" y="2" width="32" height="32" rx="6" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M19.5 7L12 19.5h6L16.5 29L24 16.5h-6L19.5 7Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>T-EMBED <span class="slash">//</span> NETRUNNER RESET CONSOLE</h1>
+          <p class="subtitle">ESP32-S3 WEBSERIAL BOOTLOADER &amp; RESET CONTROLLER <span class="slash">//</span> NO-CASE-OPENING UTILITY</p>
+        </div>
+      </div>
+
+      <div class="hud-telemetry">
+        <div id="connection-pill" class="status-pill status-disconnected" role="status" aria-live="polite">
+          <span class="status-led" aria-hidden="true"></span>
+          <span class="status-tag">[OFFLINE]</span>
+          <span id="connection-text">DISCONNECTED</span>
+        </div>
+
+        <div id="usb-badge" class="usb-badge" title="Detected USB Vendor ID : Product ID">
+          <span class="usb-label">USB</span>
+          <span id="usb-vidpid" class="usb-value">----:---- [NO TARGET]</span>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" id="demo-btn" class="hud-btn hud-btn-amber" aria-pressed="false" title="Simulate a virtual T-Embed ESP32-S3 for offline testing">
+            <span aria-hidden="true">[~]</span> DEMO SIM: <span id="demo-state-label">OFF</span>
+          </button>
+          <button type="button" id="crt-toggle" class="hud-btn" aria-pressed="true" title="Toggle subtle CRT scanlines">
+            <span aria-hidden="true">[#]</span> CRT: <span id="crt-state-label">ON</span>
+          </button>
+          <button type="button" id="guide-btn" class="hud-btn hud-btn-cyan" command="show-modal" commandfor="guide-dialog">
+            <span aria-hidden="true">[?]</span> HARDWARE GUIDE
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <main class="dashboard-grid">
+      <!-- Panel 1: Connection & Target Deck -->
+      <section class="panel panel-connection" aria-labelledby="panel-conn-title">
+        <div class="panel-header">
+          <span class="panel-index">01</span>
+          <h2 id="panel-conn-title">CONNECTION &amp; TARGET DECK</h2>
+          <span class="panel-chip">WEBSERIAL LINK</span>
+        </div>
+
+        <div class="panel-body">
+          <div class="connect-row">
+            <button type="button" id="connect-btn" class="btn-connect">
+              <span class="btn-sigil" aria-hidden="true">&gt;_</span>
+              <span id="connect-btn-label">CONNECT T-EMBED</span>
+            </button>
+          </div>
+
+          <div class="control-grid">
+            <div class="field-group">
+              <label for="baud-select">UART BAUD RATE</label>
+              <select id="baud-select" class="cyber-select">
+                <option value="115200" selected>115200 bps (ESP-ROM / Default)</option>
+                <option value="460800">460800 bps (Fast Log)</option>
+                <option value="921600">921600 bps (High Speed)</option>
+                <option value="9600">9600 bps (Slow Debug)</option>
+                <option value="1200">1200 bps (Magic Touch)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="filter-mode">USB PORT FILTER</label>
+              <select id="filter-mode" class="cyber-select">
+                <option value="espressif" selected>Espressif / T-Embed Only (0x303A, 0x1A86, 0x10C4, 0x0403)</option>
+                <option value="all">All Serial Ports (Unfiltered)</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="cyber-check">
+            <input type="checkbox" id="auto-reconnect-toggle" checked>
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="check-label">
+              <strong>Auto-reconnect on USB re-enumeration</strong>
+              <small>Re-opens authorized port automatically after ESP32-S3 reset or 1200bps jump</small>
+            </span>
+          </label>
+
+          <div class="target-readout" id="chip-state-box" data-state="unknown">
+            <div class="readout-head">
+              <span class="readout-label">DETECTED CHIP / BOOT STATE</span>
+              <span id="chip-state-badge" class="state-badge state-unknown">[?] UNKNOWN</span>
+            </div>
+            <p id="chip-state-detail" class="readout-detail">
+              Connect a LilyGO T-Embed via USB-C data cable to inspect VID:PID and serial ROM signatures.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Tactical Action Matrix -->
+      <section class="panel panel-actions" aria-labelledby="panel-actions-title">
+        <div class="panel-header">
+          <span class="panel-index">02</span>
+          <h2 id="panel-actions-title">TACTICAL ACTION MATRIX</h2>
+          <span class="panel-chip chip-magenta">NO-CASE HARDWARE CONTROL</span>
+        </div>
+
+        <div class="panel-body">
+          <div class="primary-actions">
+            <button type="button" id="btn-smart-bootloader" class="action-hero hero-bootloader" disabled>
+              <span class="hero-top">
+                <span class="hero-icon" aria-hidden="true">[⚡]</span>
+                <span class="hero-tag">AUTO-DETECT STRATEGY</span>
+              </span>
+              <span class="hero-title">ENTER BOOTLOADER</span>
+              <span class="hero-sub">Smart Auto-Combo (USB-JTAG / 1200bps CDC / Classic UART) &rarr; ROM Download Mode</span>
+            </button>
+
+            <button type="button" id="btn-hard-reset" class="action-hero hero-reset" disabled>
+              <span class="hero-top">
+                <span class="hero-icon" aria-hidden="true">[↻]</span>
+                <span class="hero-tag">PULSE CHIP_EN (200ms)</span>
+              </span>
+              <span class="hero-title">HARD RESET</span>
+              <span class="hero-sub">Reboot stuck firmware or exit ROM Bootloader back into normal application</span>
+            </button>
+          </div>
+
+          <div class="strategy-divider">
+            <span>INDIVIDUAL RESET STRATEGIES (DIRECT OVERRIDE)</span>
+          </div>
+
+          <div class="strategy-grid">
+            <button type="button" id="btn-usb-jtag" class="strategy-btn" disabled>
+              <span class="strategy-code">[01]</span>
+              <span class="strategy-meta">
+                <strong>USB-JTAG Bootloader</strong>
+                <small>ESP32-S3 native 0x303A:1001 &bull; D0R0 &rarr; D1R0 &rarr; D0R1 &rarr; D0R0</small>
+              </span>
+            </button>
+
+            <button type="button" id="btn-1200bps" class="strategy-btn" disabled>
+              <span class="strategy-code">[02]</span>
+              <span class="strategy-meta">
+                <strong>1200bps Magic Touch</strong>
+                <small>TinyUSB / Arduino / Bruce CDC hook &bull; Open @ 1200 + DTR drop</small>
+              </span>
+            </button>
+
+            <button type="button" id="btn-classic" class="strategy-btn" disabled>
+              <span class="strategy-code">[03]</span>
+              <span class="strategy-meta">
+                <strong>Classic UART Bootloader</strong>
+                <small>CP210x / CH340 / FTDI bridges &bull; D0R1 &rarr; D1R0 &rarr; D0R0</small>
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Live Logic Analyzer & Manual DTR/RTS Signal Matrix -->
+      <section class="panel panel-analyzer" aria-labelledby="panel-analyzer-title">
+        <div class="panel-header">
+          <span class="panel-index">03</span>
+          <h2 id="panel-analyzer-title">LOGIC ANALYZER &amp; DTR/RTS MATRIX</h2>
+          <span class="panel-chip chip-cyan">ACTIVE-LOW HARDWARE VIEW</span>
+        </div>
+
+        <div class="panel-body">
+          <div class="analyzer-frame">
+            <div class="analyzer-legend" aria-label="Waveform channels">
+              <span class="legend-item ch-dtr"><i aria-hidden="true"></i>CH0: DTR (HOST)</span>
+              <span class="legend-item ch-rts"><i aria-hidden="true"></i>CH1: RTS (HOST)</span>
+              <span class="legend-item ch-gpio0"><i aria-hidden="true"></i>CH2: GPIO0 (BOOT)</span>
+              <span class="legend-item ch-en"><i aria-hidden="true"></i>CH3: CHIP_EN (RST)</span>
+            </div>
+            <canvas id="waveform-canvas" width="720" height="210" aria-label="Real-time 4-channel DTR, RTS, GPIO0, and CHIP_EN digital waveform"></canvas>
+          </div>
+
+          <div class="pin-matrix">
+            <button type="button" id="toggle-dtr" class="pin-card" aria-pressed="false" disabled>
+              <div class="pin-head">
+                <span class="pin-name">DTR <span class="pin-map">&rarr; GPIO0</span></span>
+                <span id="dtr-logic-pill" class="pin-pill">DEASSERTED (0)</span>
+              </div>
+              <div class="pin-level" id="dtr-level-text">PIN: 3.3V HIGH (NORMAL RUN)</div>
+            </button>
+
+            <button type="button" id="toggle-rts" class="pin-card" aria-pressed="false" disabled>
+              <div class="pin-head">
+                <span class="pin-name">RTS <span class="pin-map">&rarr; CHIP_EN</span></span>
+                <span id="rts-logic-pill" class="pin-pill">DEASSERTED (0)</span>
+              </div>
+              <div class="pin-level" id="rts-level-text">PIN: 3.3V HIGH (CHIP ENABLED)</div>
+            </button>
+          </div>
+
+          <form id="dsl-form" class="dsl-lab">
+            <div class="dsl-header">
+              <label for="dsl-input">ESPTOOL SEQUENCE DSL LAB</label>
+              <div class="dsl-presets" aria-label="DSL quick presets">
+                <button type="button" class="preset-chip" data-dsl="D0|R0|W100|D1|R0|W100|D0|R1|W100|D0|R0">USB-JTAG</button>
+                <button type="button" class="preset-chip" data-dsl="D0|R1|W100|D1|R0|W50|D0">CLASSIC</button>
+                <button type="button" class="preset-chip" data-dsl="D0|R0|W50|D0|R1|W200|D0|R0|W200">HARD RST</button>
+              </div>
+            </div>
+            <div class="dsl-row">
+              <input
+                type="text"
+                id="dsl-input"
+                class="cyber-input"
+                value="D0|R0|W100|D1|R0|W100|D0|R1|W100|D0|R0"
+                spellcheck="false"
+                autocomplete="off"
+                aria-describedby="dsl-hint"
+              >
+              <button type="submit" id="btn-run-dsl" class="btn-dsl" disabled>RUN DSL</button>
+            </div>
+            <p id="dsl-hint" class="dsl-hint">
+              Syntax: <code>D0/D1</code> (DTR), <code>R0/R1</code> (RTS), <code>W&lt;ms&gt;</code> or <code>W0.1</code> (Wait seconds if &lt; 10 or decimal).
+            </p>
+          </form>
+        </div>
+      </section>
+
+      <!-- Panel 4: Live Serial Terminal & ESP-ROM Sniffer -->
+      <section class="panel panel-terminal" aria-labelledby="panel-terminal-title">
+        <div class="panel-header">
+          <span class="panel-index">04</span>
+          <h2 id="panel-terminal-title">SERIAL TERMINAL &amp; ESP-ROM SNIFFER</h2>
+          <div class="term-controls">
+            <div class="view-tabs" role="group" aria-label="Terminal view mode">
+              <button type="button" class="view-tab active" data-view="split">SPLIT</button>
+              <button type="button" class="view-tab" data-view="sys">SYS LOG</button>
+              <button type="button" class="view-tab" data-view="uart">UART RX</button>
+            </div>
+            <label class="mini-check">
+              <input type="checkbox" id="autoscroll-toggle" checked>
+              <span>AUTOSCROLL</span>
+            </label>
+            <button type="button" id="btn-copy-logs" class="mini-btn">COPY</button>
+            <button type="button" id="btn-clear-logs" class="mini-btn btn-danger-ghost">CLEAR</button>
+          </div>
+        </div>
+
+        <div class="panel-body terminal-body">
+          <div id="rom-banner" class="rom-banner" role="status" aria-live="polite" hidden>
+            <span id="rom-banner-icon" aria-hidden="true">[★]</span>
+            <span id="rom-banner-text">ESP-ROM DOWNLOAD MODE CONFIRMED — READY FOR WEBFLASHER / ESPTOOL</span>
+          </div>
+
+          <div id="terminal-panes" class="terminal-panes view-split">
+            <div class="log-pane pane-sys">
+              <div class="pane-title">
+                <span>&gt;_ SYSTEM OPERATION TRACE</span>
+                <span class="pane-tag">DTR / RTS / USB EVENTS</span>
+              </div>
+              <div id="sys-log" class="log-output" aria-live="polite"></div>
+            </div>
+
+            <div class="log-pane pane-uart">
+              <div class="pane-title">
+                <span>&gt;_ LIVE UART / ESP-ROM MONITOR</span>
+                <span class="pane-tag">RX STREAM + BOOT SIGNATURES</span>
+              </div>
+              <pre id="uart-log" class="log-output uart-pre" aria-live="polite"></pre>
+            </div>
+          </div>
+
+          <form id="serial-tx-form" class="tx-bar">
+            <span class="tx-prompt" aria-hidden="true">TX&gt;</span>
+            <input
+              type="text"
+              id="serial-tx-input"
+              class="cyber-input"
+              placeholder="Send UART command to T-Embed (e.g. help, info, reboot)..."
+              autocomplete="off"
+              spellcheck="false"
+              disabled
+            >
+            <select id="line-ending-select" class="cyber-select tx-eol" aria-label="Line ending">
+              <option value="crlf" selected>\r\n (CRLF)</option>
+              <option value="lf">\n (LF)</option>
+              <option value="none">RAW</option>
+            </select>
+            <button type="submit" id="btn-send-tx" class="btn-tx" disabled>SEND</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer Attribution -->
+    <footer class="hud-footer">
+      <div class="footer-left">
+        <span>PROTOCOL: WEBSERIAL API + ESPRESSIF DTR/RTS RESET MATRIX</span>
+        <span class="sep" aria-hidden="true">//</span>
+        <span>CLIENT-SIDE ONLY &bull; ZERO TELEMETRY</span>
+      </div>
+      <div class="footer-attribution">
+        Coded with <span class="heart" aria-label="love">&lt;3</span> by
+        <a href="https://github.com/tekk" target="_blank" rel="noopener noreferrer" class="author-link">@tekk</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Hardware Guide Modal Dialog -->
+  <dialog id="guide-dialog" closedby="any" aria-labelledby="guide-dialog-title">
+    <div class="dialog-shell">
+      <div class="dialog-header">
+        <div>
+          <span class="dialog-kicker">T-EMBED HARDWARE DOSSIER // ESP32-S3</span>
+          <h2 id="guide-dialog-title">No-Case-Opening Bootloader &amp; Reset Guide</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Close hardware guide" autofocus>[X] CLOSE</button>
+        </form>
+      </div>
+
+      <div class="dialog-content">
+        <section class="guide-section">
+          <h3>Why does T-Embed get stuck without opening the case?</h3>
+          <p>
+            Early &amp; standard <strong>LilyGO T-Embed</strong> and <strong>T-Embed CC1101</strong> boards route the rotary encoder's center click to <code>GPIO0 (BOOT)</code>, while the physical <code>RST (CHIP_EN)</code> tactile switch is tucked inside the enclosure. However, the ESP32-S3's USB-C port exposes hardware reset hooks directly over USB control packets:
+          </p>
+          <ul>
+            <li><strong>Native USB-Serial-JTAG (<code>0x303A:1001</code>):</strong> Espressif's on-chip peripheral intercepts the <code>USBJTAGSerialReset</code> DTR/RTS pulse train and flips <code>GPIO0</code> + <code>CHIP_EN</code> internally in silicon—no screwdriver required.</li>
+            <li><strong>TinyUSB / CDC Firmwares (Bruce, M5Launcher, Marauder, Meshtastic, Arduino):</strong> Custom USB stacks often replace the JTAG descriptor with a CDC serial port. Opening the port at <strong>1200 bps</strong> and dropping <code>DTR</code> triggers the bootloader reboot hook, re-enumerating into <code>0x303A:1001</code> ROM Download Mode.</li>
+            <li><strong>External UART Bridges (<code>CP210x / CH340</code>):</strong> Uses the classic two-transistor DTR/RTS auto-reset circuit.</li>
+          </ul>
+        </section>
+
+        <section class="guide-section">
+          <h3>Important Troubleshooting Notes</h3>
+          <div class="guide-grid">
+            <div class="guide-card">
+              <h4>1. Use a Data USB-C Cable</h4>
+              <p>Charge-only cables power the screen but never enumerate in the WebSerial port picker. Plug directly into a host USB port if a passive hub drops control lines.</p>
+            </div>
+            <div class="guide-card">
+              <h4>2. Re-enumeration Prompt</h4>
+              <p>When TinyUSB switches into ROM Download Mode via 1200bps Touch, the USB PID may change to <code>0x1001</code>. If Chromium asks once to authorize the new <code>USB JTAG/serial debug unit</code> port, click Connect again—afterwards it remembers the permission.</p>
+            </div>
+            <div class="guide-card">
+              <h4>3. Release Port Before Flashing</h4>
+              <p>Once the ROM Sniffer shows <code>waiting for download</code>, click <strong>DISCONNECT</strong> here so ESPTool / M5Burner / WebFlasher can claim the port exclusively.</p>
+            </div>
+            <div class="guide-card">
+              <h4>4. Emergency Physical Fallback</h4>
+              <p>If firmware completely disabled USB peripherals (e.g., deep sleep loop or crashed USB stack): unplug USB-C, hold the <strong>rotary encoder center button</strong> (GPIO0), and plug USB-C back in.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="dialog-footer">
+        <span class="dialog-note">Supports Chrome, Edge, Brave, Opera, and Arc via WebSerial API.</span>
+        <form method="dialog">
+          <button type="submit" class="btn-dialog-ok">ACKNOWLEDGE</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

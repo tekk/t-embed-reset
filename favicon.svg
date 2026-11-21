@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="12" fill="#070a0f"/>
+  <rect x="2" y="2" width="60" height="60" rx="10" stroke="#00ff9d" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Chip pins -->
+  <g stroke="#00e5ff" stroke-width="2.5" stroke-linecap="round">
+    <path d="M20 8v7M28 8v7M36 8v7M44 8v7"/>
+    <path d="M20 49v7M28 49v7M36 49v7M44 49v7"/>
+    <path d="M8 20h7M8 28h7M8 36h7M8 44h7"/>
+    <path d="M49 20h7M49 28h7M49 36h7M49 44h7"/>
+  </g>
+  <!-- Die body -->
+  <rect x="16" y="16" width="32" height="32" rx="5" fill="#0d1522" stroke="#00ff9d" stroke-width="2.5"/>
+  <!-- Bolt / Reset glyph -->
+  <path d="M34 21L24 34h8l-2 9 10-13h-8l2-9z" fill="#ff007f" stroke="#00ff9d" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>
